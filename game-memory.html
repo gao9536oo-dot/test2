@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>记忆翻牌 · 配对小游戏</title>
+<meta name="description" content="翻牌配对记忆游戏,两种牌面规模,计步数、用时与连击评分。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🃏</text></svg>">
+<style>
+  :root {
+    --bg: #eef2f8; --panel: #ffffff; --panel-2: #f2f6fc; --line: #dde5f0;
+    --text: #16203a; --muted: #64748b;
+    --good: #0e9f6e; --good-deep: #0b7a55; --accent: #1c7cf6;
+    --gold: #b0790a; --gold-hi: #e0a20a; --bad: #e04472; --violet: #7c5cff;
+    --shadow: 0 12px 30px rgba(20,35,70,.09), 0 2px 6px rgba(20,35,70,.05);
+    --cols: 4; --rows: 4; --gap: 10px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(880px 460px at 12% -8%, rgba(124,92,255,.12), transparent 62%),
+      radial-gradient(760px 460px at 100% 6%, rgba(14,159,110,.10), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    user-select: none; -webkit-user-select: none; overflow-x: hidden;
+  }
+  .gridfx {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(rgba(22,32,58,.045) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(22,32,58,.045) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(circle at 50% 24%, #000 16%, transparent 70%);
+    mask-image: radial-gradient(circle at 50% 24%, #000 16%, transparent 70%);
+  }
+  .app { width: min(100%, 480px); display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 1px; }
+  h1 span {
+    background: linear-gradient(90deg, var(--violet), var(--accent), var(--good), var(--violet));
+    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: hue-slide 8s linear infinite;
+  }
+  @keyframes hue-slide { to { background-position: 300% 0; } }
+  .back {
+    color: var(--muted); font-size: 13px; text-decoration: none; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
+    box-shadow: 0 1px 2px rgba(20,35,70,.05);
+    transition: color .18s, border-color .18s, box-shadow .18s, transform .12s;
+  }
+  .back:hover { color: var(--violet); border-color: rgba(124,92,255,.45); box-shadow: 0 4px 14px rgba(124,92,255,.14); }
+  .back:active { transform: scale(.96); }
+
+  .hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 7px 8px 9px; text-align: center; box-shadow: var(--shadow); }
+  .stat small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; letter-spacing: .5px; }
+  .stat b { display: inline-block; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .stat.moves b { color: var(--accent); }
+  .stat.time b { color: var(--text); }
+  .stat.pairs b { color: var(--good-deep); }
+  .stat.streak b { color: var(--bad); }
+  .stat b.bump { animation: bump .24s ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 32% { transform: scale(1.24); } 100% { transform: scale(1); } }
+
+  .board {
+    position: relative; display: grid; gap: var(--gap);
+    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-template-rows: repeat(var(--rows), 1fr);
+    aspect-ratio: calc(var(--cols) / var(--rows));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: var(--gap);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.9);
+  }
+  .card {
+    position: relative; border: none; padding: 0; background: none; box-shadow: none;
+    perspective: 700px; cursor: pointer; border-radius: 12px;
+  }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .inner {
+    position: absolute; inset: 0; transform-style: preserve-3d;
+    transition: transform .42s cubic-bezier(.3,.85,.4,1.05);
+  }
+  .card.open .inner { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    font-size: clamp(20px, 9vw, 38px); line-height: 1;
+  }
+  .front {
+    background: linear-gradient(150deg, #ffffff, #e9eef8);
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 2px 6px rgba(20,35,70,.07);
+    color: rgba(100,116,139,.55); font-size: clamp(14px, 5vw, 20px);
+  }
+  .backface {
+    background: linear-gradient(150deg, #efe7ff, #dfe9ff);
+    border: 1px solid rgba(124,92,255,.28);
+    transform: rotateY(180deg);
+  }
+  .card:hover:not(.open):not(.done) .front { border-color: rgba(124,92,255,.5); box-shadow: 0 6px 16px rgba(124,92,255,.18); transform: translateY(-2px); }
+  .front, .backface { transition: border-color .18s, box-shadow .18s, transform .18s; }
+  .card.done .backface { background: linear-gradient(150deg, #e2f7ee, #d8f2e6); border-color: rgba(14,159,110,.45); }
+  .card.done { animation: done .42s ease-out; }
+  @keyframes done { 40% { scale: 1.1; } 100% { scale: 1; } }
+  .card.no { animation: nope .42s ease-in-out; }
+  @keyframes nope {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-7px) rotate(-3deg); }
+    45% { transform: translateX(6px) rotate(3deg); }
+    70% { transform: translateX(-4px) rotate(-2deg); }
+  }
+  .card.no .backface { background: linear-gradient(150deg, #ffe4ec, #ffd9e4); border-color: rgba(224,68,114,.5); }
+
+  .banner {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; pointer-events: none;
+    padding: 5px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap;
+    color: #3b1030; background: linear-gradient(135deg, #ffb8d2, #ffd66b);
+    box-shadow: 0 8px 20px rgba(224,68,114,.24); opacity: 0;
+  }
+  .banner.show { animation: banner-pop 1.5s ease-out forwards; }
+  @keyframes banner-pop {
+    0% { opacity: 0; transform: translate(-50%, -12px) scale(.88); }
+    14% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+    76% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -8px); }
+  }
+
+  .overlay {
+    position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; border-radius: 18px;
+    background: rgba(244,247,252,.88); backdrop-filter: blur(6px) saturate(1.1); transition: opacity .22s;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .ov-card {
+    display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 320px;
+    padding: 20px 18px; border-radius: 20px; background: var(--panel);
+    border: 1px solid var(--line); box-shadow: 0 22px 50px rgba(20,35,70,.16);
+  }
+  .overlay:not(.hidden) .ov-card { animation: card-in .34s cubic-bezier(.2,.9,.25,1.15) both; }
+  @keyframes card-in { from { opacity: 0; transform: translateY(16px) scale(.93); } to { opacity: 1; transform: none; } }
+  .ov-card h2 { margin: 0; font-size: 26px; color: var(--good-deep); }
+  .ov-card p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+  .ov-card p strong { color: var(--text); }
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .kv { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 7px 8px; }
+  .kv small { display: block; color: var(--muted); font-size: 11px; letter-spacing: 1px; }
+  .kv b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .kv.score b { color: var(--gold); font-size: 24px; }
+  .kv.record { border-color: rgba(224,162,10,.6); background: linear-gradient(180deg, #fffaf0, var(--panel-2)); }
+  .ov-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+  button {
+    font: inherit; color: var(--text); cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 12px; padding: 9px 14px; box-shadow: 0 1px 2px rgba(20,35,70,.05);
+    transition: transform .08s, background .18s, border-color .18s, box-shadow .18s, color .18s;
+  }
+  button:hover { border-color: rgba(124,92,255,.4); box-shadow: 0 4px 14px rgba(124,92,255,.12); }
+  button:active { transform: scale(.96); }
+  .primary {
+    position: relative; overflow: hidden; background: linear-gradient(135deg, var(--violet), var(--accent));
+    color: #fff; font-weight: 700; font-size: 15px; border: none; padding: 10px 24px; border-radius: 999px;
+    box-shadow: 0 8px 22px rgba(124,92,255,.28);
+  }
+  .primary:hover { filter: brightness(1.06); }
+  .primary::after {
+    content: ''; position: absolute; top: -20%; left: -70%; width: 36%; height: 140%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.5), transparent);
+    transform: skewX(-22deg); animation: sheen 3.4s ease-in-out infinite;
+  }
+  @keyframes sheen { 0%, 55% { left: -70%; } 100% { left: 130%; } }
+  .toolbar { display: flex; gap: 10px; }
+  .toolbar button { flex: 1; font-size: 13.5px; white-space: nowrap; padding-inline: 6px; }
+  .toolbar button[aria-pressed="true"] { border-color: rgba(124,92,255,.5); color: var(--violet); background: #f4f0ff; }
+  .tips { margin: 0; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.7; }
+  kbd {
+    display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px;
+    font-family: inherit; font-size: 12px; color: var(--text);
+  }
+  .tips .kb { display: inline; }
+  @media (max-width: 430px) { .tips .kb { display: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    h1 span, .primary::after, .card.done, .card.no, .inner { animation: none !important; transition: none !important; }
+    .banner.show { animation: none; opacity: 1; }
+    .overlay:not(.hidden) .ov-card { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="gridfx" aria-hidden="true"></div>
+<main class="app">
+  <header>
+    <h1>记忆<span>翻牌</span></h1>
+    <a class="back" href="index.html">← 游戏大厅</a>
+  </header>
+
+  <section class="hud" aria-label="游戏数据">
+    <div class="stat moves"><small>步数</small><b id="moves">0</b></div>
+    <div class="stat time"><small>用时</small><b id="time">0.0s</b></div>
+    <div class="stat pairs"><small>已配对</small><b id="pairs">0/8</b></div>
+    <div class="stat streak"><small>连击</small><b id="streak">×0</b></div>
+  </section>
+
+  <section class="board" id="board" aria-label="翻牌棋盘">
+    <div class="banner" id="banner" aria-hidden="true"></div>
+    <div class="overlay" id="overlay" role="dialog" aria-live="polite">
+      <div class="ov-card">
+        <h2 id="ovTitle">记忆翻牌</h2>
+        <div class="grid4" id="ovGrid" hidden>
+          <div class="kv"><small>得分</small><b id="ovScore">0</b></div>
+          <div class="kv"><small>步数</small><b id="ovMoves">0</b></div>
+          <div class="kv"><small>用时</small><b id="ovTime">0.0s</b></div>
+          <div class="kv" id="ovBestCell"><small>最高分</small><b id="ovBest">0</b></div>
+        </div>
+        <p id="ovMsg"></p>
+        <div class="ov-actions">
+          <button class="primary" id="ovBtn" type="button">开始游戏</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <button id="sizeBtn" type="button">🔲 难度:4×4</button>
+    <button id="newBtn" type="button">🔄 重新洗牌</button>
+    <button id="soundBtn" type="button" aria-pressed="true">🔊 音效:开</button>
+  </div>
+
+  <p class="tips">
+    <span class="kb"><kbd>Tab</kbd> / <kbd>方向键</kbd> 移焦 · <kbd>Enter</kbd> 翻牌 · <kbd>R</kbd> 重开<br></span>
+    开局先给你 <strong style="color:var(--violet)">1 秒</strong> 记住牌面 · 连续配对有连击加分
+  </p>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const SYMBOLS = ['🍎', '🍌', '🍇', '🍉', '🍒', '🍑', '🍍', '🥝', '🍊', '🍋', '🍓', '🥥'];
+  const SIZES = [[4, 4], [4, 6]];
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const $ = (id) => document.getElementById(id);
+  const board = $('board'), banner = $('banner');
+  const movesEl = $('moves'), timeEl = $('time'), pairsEl = $('pairs'), streakEl = $('streak');
+  const overlay = $('overlay'), ovTitle = $('ovTitle'), ovMsg = $('ovMsg'), ovBtn = $('ovBtn'), ovGrid = $('ovGrid');
+  const ovScore = $('ovScore'), ovMoves = $('ovMoves'), ovTime = $('ovTime'), ovBest = $('ovBest'), ovBestCell = $('ovBestCell');
+  const sizeBtn = $('sizeBtn'), newBtn = $('newBtn'), soundBtn = $('soundBtn');
+
+  let sizeIdx = 0, cols = 4, rows = 4;
+  let cards = [], open = [], matched = 0, moves = 0, streak = 0, bestStreak = 0;
+  let started = 0, elapsed = 0, state = 'ready', sound = true, locked = false;
+
+  const bestKey = () => 'memoryBest_' + cols + 'x' + rows;
+  const loadBest = () => { try { return parseInt(localStorage.getItem(bestKey()), 10) || 0; } catch (e) { return 0; } };
+  const saveBest = (v) => { try { localStorage.setItem(bestKey(), String(v)); } catch (e) {} };
+  let best = 0, roundBest = 0;
+
+  let actx = null;
+  function beep(freq, dur = 0.07, type = 'triangle', vol = 0.05, delay = 0) {
+    if (!sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t0 = actx.currentTime + delay;
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+    } catch (e) {}
+  }
+
+  function showBanner(text) {
+    banner.textContent = text;
+    banner.classList.remove('show');
+    void banner.offsetWidth;
+    if (!reduceMotion()) banner.classList.add('show');
+    clearTimeout(banner._t);
+    banner._t = setTimeout(() => banner.classList.remove('show'), 1500);
+  }
+
+  function bump(el) {
+    if (reduceMotion()) return;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  const fmt = (ms) => (ms / 1000).toFixed(1) + 's';
+
+  function score(mv, ms, pairs, streakTop) {
+    const raw = pairs * 100 + streakTop * 25 - Math.max(0, mv - pairs) * 8 - (ms / 1000) * 2;
+    return Math.max(0, Math.round(raw));
+  }
+
+  function build() {
+    cards.forEach((c) => { if (c.el.parentNode) c.el.parentNode.removeChild(c.el); });
+    cards = [];
+    document.documentElement.style.setProperty('--cols', cols);
+    document.documentElement.style.setProperty('--rows', rows);
+    const pairs = (cols * rows) / 2;
+    const deck = shuffle(SYMBOLS.slice(0, pairs).flatMap((s) => [s, s]));
+    for (let i = 0; i < deck.length; i++) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'card';
+      el.setAttribute('aria-label', '第 ' + (i + 1) + ' 张牌,背面');
+      const inner = document.createElement('div');
+      inner.className = 'inner';
+      const f1 = document.createElement('div');
+      f1.className = 'face front';
+      f1.textContent = '?';
+      const f2 = document.createElement('div');
+      f2.className = 'face backface';
+      f2.textContent = deck[i];
+      inner.appendChild(f1); inner.appendChild(f2);
+      el.appendChild(inner);
+      const card = { el, sym: deck[i], i, x: i % cols, y: Math.floor(i / cols), done: false, open: false };
+      el.addEventListener('click', () => flip(card));
+      board.appendChild(el);
+      cards.push(card);
+    }
+  }
+
+  function syncHud() {
+    movesEl.textContent = moves;
+    pairsEl.textContent = matched + '/' + (cards.length / 2);
+    streakEl.textContent = '×' + streak;
+  }
+
+  function newRound() {
+    best = roundBest = loadBest();
+    build();
+    matched = 0; moves = 0; streak = 0; bestStreak = 0;
+    open = []; locked = false; started = 0; elapsed = 0;
+    timeEl.textContent = '0.0s';
+    syncHud();
+    ovGrid.hidden = true;
+    ovBestCell.classList.remove('record');
+    state = 'peek';
+    overlay.className = 'overlay';
+    ovTitle.textContent = '记住牌面';
+    ovMsg.innerHTML = '牌面将在 <strong>1 秒</strong> 后扣下,开始配对后计时';
+    ovBtn.textContent = '开始游戏';
+    cards.forEach((c) => { c.el.classList.add('open'); c.open = true; });
+    setTimeout(() => {
+      if (state !== 'peek') return;
+      cards.forEach((c) => { c.el.classList.remove('open'); c.open = false; });
+      state = 'ready';
+      ovTitle.textContent = '记忆翻牌';
+      ovMsg.innerHTML = '点任意一张牌开始 · 配对越少步数、越短时间得分越高';
+    }, reduceMotion() ? 300 : 1000);
+  }
+
+  function flip(card) {
+    if (state === 'peek' || card.done || card.open || locked || state === 'over') return;
+    if (!started) { started = performance.now(); }
+    state = 'running';
+    card.open = true;
+    card.el.classList.add('open');
+    card.el.setAttribute('aria-label', '第 ' + (card.i + 1) + ' 张牌,' + card.sym);
+    beep(520 + card.sym.charCodeAt(0) % 9 * 22, 0.05, 'sine', 0.04);
+    open.push(card);
+    if (open.length < 2) return;
+
+    moves++; streakEl.textContent = '×' + streak;
+    const [a, b] = open; open = [];
+    if (a.sym === b.sym) {
+      matched++; streak++; bestStreak = Math.max(bestStreak, streak);
+      a.done = b.done = true;
+      setTimeout(() => {
+        a.el.classList.add('done'); b.el.classList.add('done');
+        a.el.classList.remove('open'); b.el.classList.remove('open');
+        a.el.setAttribute('aria-disabled', 'true'); b.el.setAttribute('aria-disabled', 'true');
+      }, reduceMotion() ? 0 : 200);
+      beep(660 + Math.min(6, streak) * 110, 0.1, 'triangle', 0.06);
+      bump(streakEl);
+      if (streak >= 2) showBanner('🔥 ' + streak + ' 连击 +' + streak * 25);
+      syncHud();
+      if (matched === cards.length / 2) finish();
+    } else {
+      streak = 0;
+      locked = true;
+      beep(200, 0.12, 'sawtooth', 0.05);
+      a.el.classList.add('no'); b.el.classList.add('no');
+      setTimeout(() => {
+        [a, b].forEach((c) => {
+          c.open = false;
+          c.el.classList.remove('open', 'no');
+          c.el.setAttribute('aria-label', '第 ' + (c.i + 1) + ' 张牌,背面');
+        });
+        locked = false;
+      }, reduceMotion() ? 120 : 700);
+      syncHud();
+    }
+  }
+
+  function finish() {
+    state = 'over';
+    const ms = elapsed;
+    const s = score(moves, ms, matched, bestStreak);
+    const record = s > roundBest && s > 0;
+    if (record) { best = s; saveBest(s); }
+    beep(660, 0.12, 'triangle', 0.07);
+    beep(880, 0.12, 'triangle', 0.07, 0.12);
+    beep(1180, 0.2, 'triangle', 0.07, 0.24);
+    ovGrid.hidden = false;
+    ovScore.textContent = s;
+    ovMoves.textContent = moves;
+    ovTime.textContent = fmt(ms);
+    ovBest.textContent = best;
+    ovBestCell.classList.toggle('record', record);
+    ovTitle.textContent = '全部配对!';
+    ovMsg.innerHTML = (record ? '🏆 刷新纪录,脑内地图很强' : '距离纪录还差 <strong>' + (roundBest - s) + '</strong> 分') +
+      '<br>最高连击 ×' + bestStreak;
+    ovBtn.textContent = '再来一局';
+    overlay.className = 'overlay';
+    showBanner('🎉 完成!');
+  }
+
+  // ---------- 键盘 ----------
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'KeyR') { e.preventDefault(); newRound(); return; }
+    if (e.code === 'Enter' || e.code === 'Space') {
+      if (state === 'ready' || state === 'over' || state === 'peek') { e.preventDefault(); newRound(); }
+      return;
+    }
+    const K = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    const d = K[e.code];
+    if (!d || !cards.length) return;
+    e.preventDefault();
+    const act = document.activeElement;
+    let cur = cards.findIndex((c) => c.el === act);
+    if (cur < 0) cur = 0;
+    else cur = Math.max(0, Math.min(cards.length - 1, (cur % cols) + d[0] + (Math.floor(cur / cols) + d[1]) * cols));
+    cards[cur].el.focus();
+  });
+
+  sizeBtn.addEventListener('click', () => {
+    sizeIdx = (sizeIdx + 1) % SIZES.length;
+    cols = SIZES[sizeIdx][0]; rows = SIZES[sizeIdx][1];
+    sizeBtn.textContent = '🔲 难度:' + cols + '×' + rows;
+    sizeBtn.blur();
+    newRound();
+  });
+  newBtn.addEventListener('click', () => { newBtn.blur(); newRound(); });
+  ovBtn.addEventListener('click', () => { ovBtn.blur(); if (state === 'over' || state === 'ready') newRound(); else newRound(); });
+  soundBtn.addEventListener('click', () => {
+    sound = !sound;
+    soundBtn.textContent = '🔊 音效:' + (sound ? '开' : '关');
+    soundBtn.setAttribute('aria-pressed', String(sound));
+    if (sound) beep(660, 0.06);
+    soundBtn.blur();
+  });
+
+  function loop() {
+    requestAnimationFrame(loop);
+    if (state === 'running' && started) {
+      elapsed = performance.now() - started;
+      timeEl.textContent = fmt(elapsed);
+    }
+  }
+
+  newRound();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

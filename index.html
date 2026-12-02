@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>小游戏大厅 · 五合一</title>
+<meta name="description" content="贪吃蛇、2048、记忆翻牌、反应力测试与星尘跃迁,打开即玩,记录存在本机。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🕹️</text></svg>">
+<style>
+  :root {
+    --bg: #eef2f8; --panel: #ffffff; --panel-2: #f4f7fc; --line: #dde5f0;
+    --text: #16203a; --muted: #64748b;
+    --good: #0e9f6e; --good-deep: #0b7a55; --accent: #1c7cf6;
+    --gold: #b0790a; --gold-hi: #e0a20a; --bad: #e04472; --violet: #7c5cff;
+    --shadow: 0 12px 30px rgba(20,35,70,.09), 0 2px 6px rgba(20,35,70,.05);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(1000px 520px at 8% -12%, rgba(28,124,246,.13), transparent 62%),
+      radial-gradient(860px 520px at 96% 2%, rgba(124,92,255,.12), transparent 60%),
+      radial-gradient(760px 460px at 50% 110%, rgba(14,159,110,.12), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+    -webkit-user-select: none; user-select: none;
+  }
+  .gridfx {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(rgba(22,32,58,.04) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(22,32,58,.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(circle at 50% 0%, #000 10%, transparent 72%);
+    mask-image: radial-gradient(circle at 50% 0%, #000 10%, transparent 72%);
+  }
+  .wrap { width: min(100%, 1040px); margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+  .hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .hero h1 { margin: 0; font-size: clamp(26px, 5vw, 38px); letter-spacing: 1px; line-height: 1.15; }
+  .hero h1 em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--good), var(--accent), var(--violet), var(--bad));
+    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: hue-slide 9s linear infinite;
+  }
+  @keyframes hue-slide { to { background-position: 300% 0; } }
+  .hero p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .scoreboard {
+    display: flex; gap: 14px; align-items: center; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 10px 16px; box-shadow: var(--shadow);
+  }
+  .scoreboard div { text-align: center; }
+  .scoreboard small { display: block; color: var(--muted); font-size: 11px; letter-spacing: 1px; }
+  .scoreboard b { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--good-deep); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 16px; }
+  .card {
+    position: relative; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 16px;
+    box-shadow: var(--shadow); overflow: hidden;
+    transition: transform .18s cubic-bezier(.2,.9,.3,1.1), box-shadow .18s, border-color .18s;
+  }
+  .card::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(420px 180px at 50% -40%, var(--glow, rgba(28,124,246,.18)), transparent 70%);
+    transition: opacity .25s;
+  }
+  .card:hover { transform: translateY(-4px); box-shadow: 0 22px 44px rgba(20,35,70,.14); border-color: rgba(28,124,246,.35); }
+  .card:hover::before { opacity: 1; }
+  .card:active { transform: translateY(-1px) scale(.995); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .thumb {
+    height: 108px; border-radius: 14px; background: linear-gradient(160deg, var(--panel-2), #e9eef8);
+    border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .thumb svg { width: 100%; height: 100%; }
+  .card h2 { margin: 0; font-size: 18px; letter-spacing: .5px; }
+  .card h2 span { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; min-height: 42px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 11px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+  .best { font-size: 12px; color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .best.none { color: var(--muted); }
+  .go {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .card:hover .go svg { transform: translateX(3px); }
+  .go svg { transition: transform .18s; }
+  .play {
+    position: absolute; right: 14px; bottom: 14px; width: 34px; height: 34px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--good)); color: #fff;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 18px rgba(28,124,246,.28);
+    opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s;
+  }
+  .card:hover .play { opacity: 1; transform: none; }
+
+  .card.feat { grid-column: span 2; }
+  @media (max-width: 620px) { .card.feat { grid-column: auto; } }
+  .card.feat .thumb { height: 132px; }
+
+  footer { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12.5px; }
+  footer nav { display: flex; gap: 10px; flex-wrap: wrap; }
+  footer a { color: var(--muted); text-decoration: none; border-bottom: 1px dashed var(--line); padding-bottom: 1px; }
+  footer a:hover { color: var(--accent); border-color: var(--accent); }
+  button {
+    font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px;
+    box-shadow: 0 1px 2px rgba(20,35,70,.05); transition: color .18s, border-color .18s, transform .08s;
+  }
+  button:hover { color: var(--bad); border-color: rgba(224,68,114,.45); }
+  button:active { transform: scale(.96); }
+  @media (prefers-reduced-motion: reduce) {
+    .hero h1 em { animation: none; }
+    .card, .card::before, .go svg, .play { transition: none; }
+    .card:hover { transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="gridfx" aria-hidden="true"></div>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h1><em>小游戏大厅</em></h1>
+      <p>五款纯前端小游戏,零依赖、打开即玩。分数只存在你本机浏览器。</p>
+    </div>
+    <div class="scoreboard" aria-label="本机记录概览">
+      <div><small>已破纪录</small><b id="sbRecords">0</b></div>
+      <div><small>综合得分</small><b id="sbTotal">0</b></div>
+      <div><small>最快反应</small><b id="sbFast">—</b></div>
+    </div>
+  </div>
+
+  <section class="cards" aria-label="游戏列表">
+    <a class="card feat" href="game.html" style="--glow:rgba(14,159,110,.2)">
+      <div class="thumb">
+        <svg viewBox="0 0 260 108" role="img" aria-label="贪吃蛇缩略图">
+          <rect width="260" height="108" fill="#f5f8fd"/>
+          <g opacity=".5">
+            <path d="M0 27h260M0 54h260M0 81h260M52 0v108M104 0v108M156 0v108M208 0v108" stroke="#cbd7e8" stroke-width="1"/>
+          </g>
+          <path d="M40 78h58a14 14 0 0 0 14-14V44a14 14 0 0 1 14-14h44" stroke="#0e9f6e" stroke-width="17" stroke-linecap="round" fill="none"/>
+          <path d="M40 78h58a14 14 0 0 0 14-14V44a14 14 0 0 1 14-14h44" stroke="#43e0a8" stroke-width="7" stroke-linecap="round" fill="none" opacity=".65"/>
+          <circle cx="180" cy="30" r="9" fill="#17c98a"/>
+          <circle cx="177" cy="27" r="2.4" fill="#fff"/><circle cx="184" cy="27" r="2.4" fill="#fff"/>
+          <circle cx="177.8" cy="27.4" r="1.2" fill="#16203a"/><circle cx="184.8" cy="27.4" r="1.2" fill="#16203a"/>
+          <circle cx="228" cy="62" r="9" fill="#f4436c"/>
+          <circle cx="225" cy="59" r="2.6" fill="#fff" opacity=".8"/>
+          <rect x="92" y="86" width="18" height="18" rx="4" fill="#ffd66b" transform="rotate(45 101 95)"/>
+        </svg>
+      </div>
+      <h2>霓虹贪吃蛇<span>game.html</span></h2>
+      <p>帧间补间的滑行蛇身、吃果粒子迸溅、限时金果与升级横幅。键盘 / WASD / 触屏滑动,可选穿墙模式。</p>
+      <div class="row">
+        <div class="tags"><span class="tag">街机</span><span class="tag">无尽</span><span class="tag">穿墙可选</span></div>
+        <span class="best" data-best="snake"></span>
+      </div>
+      <span class="play" aria-hidden="true">▶</span>
+    </a>
+
+    <a class="card" href="game-2048.html" style="--glow:rgba(224,162,10,.22)">
+      <div class="thumb">
+        <svg viewBox="0 0 260 108" role="img" aria-label="2048 缩略图">
+          <rect width="260" height="108" fill="#f5f8fd"/>
+          <g>
+            <rect x="42" y="14" width="38" height="38" rx="8" fill="#e2eaf6"/>
+            <rect x="86" y="14" width="38" height="38" rx="8" fill="#f6e2c0"/>
+            <rect x="130" y="14" width="38" height="38" rx="8" fill="#fbd49a"/>
+            <rect x="174" y="14" width="38" height="38" rx="8" fill="#eef2f8"/>
+            <rect x="42" y="58" width="38" height="38" rx="8" fill="#eef2f8"/>
+            <rect x="86" y="58" width="38" height="38" rx="8" fill="#ffd45e"/>
+            <rect x="130" y="58" width="38" height="38" rx="8" fill="#ff9f74"/>
+            <rect x="174" y="58" width="38" height="38" rx="8" fill="#e2eaf6"/>
+          </g>
+          <g font-size="15" font-weight="800" text-anchor="middle" fill="#6b4410">
+            <text x="105" y="39">4</text><text x="149" y="39">8</text>
+            <text x="105" y="83">128</text><text x="149" y="83">16</text>
+          </g>
+        </svg>
+      </div>
+      <h2>数字方碑<span>2048</span></h2>
+      <p>滑动合并,带位移动画与合并弹跳。支持每局 3 次撤回、得分飘字与通关继续挑战。</p>
+      <div class="row">
+        <div class="tags"><span class="tag">益智</span><span class="tag">可撤回</span></div>
+        <span class="best" data-best="t2048"></span>
+      </div>
+      <span class="play" aria-hidden="true">▶</span>
+    </a>
+
+    <a class="card" href="game-memory.html" style="--glow:rgba(124,92,255,.22)">
+      <div class="thumb">
+        <svg viewBox="0 0 260 108" role="img" aria-label="记忆翻牌缩略图">
+          <rect width="260" height="108" fill="#f5f8fd"/>
+          <rect x="46" y="20" width="34" height="68" rx="9" fill="url(#mg1)" stroke="#d9c8ff"/>
+          <rect x="88" y="20" width="34" height="68" rx="9" fill="#efe7ff" stroke="#cbb6ff"/>
+          <rect x="130" y="20" width="34" height="68" rx="9" fill="#e2f7ee" stroke="#9fdcc0"/>
+          <rect x="172" y="20" width="34" height="68" rx="9" fill="url(#mg1)" stroke="#d9c8ff"/>
+          <text x="105" y="60" font-size="22" text-anchor="middle">🍒</text>
+          <text x="147" y="60" font-size="22" text-anchor="middle">🍒</text>
+          <text x="63" y="59" font-size="17" text-anchor="middle" fill="#b9a6e0">?</text>
+          <text x="189" y="59" font-size="17" text-anchor="middle" fill="#b9a6e0">?</text>
+          <defs><linearGradient id="mg1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e6ecf7"/>
+          </linearGradient></defs>
+        </svg>
+      </div>
+      <h2>记忆翻牌<span>配对</span></h2>
+      <p>开局 1 秒预览牌面,3D 翻转、错配抖动、连续配对触发连击加分。两种牌面规模,分表记纪录。</p>
+      <div class="row">
+        <div class="tags"><span class="tag">记忆</span><span class="tag">连击</span><span class="tag">计时</span></div>
+        <span class="best" data-best="memory"></span>
+      </div>
+      <span class="play" aria-hidden="true">▶</span>
+    </a>
+
+    <a class="card" href="game-reaction.html" style="--glow:rgba(224,68,114,.2)">
+      <div class="thumb">
+        <svg viewBox="0 0 260 108" role="img" aria-label="反应力测试缩略图">
+          <rect width="260" height="108" fill="#f5f8fd"/>
+          <circle cx="130" cy="54" r="38" fill="#e2f7ee" stroke="#0e9f6e" stroke-width="3"/>
+          <circle cx="130" cy="54" r="47" fill="none" stroke="#0e9f6e" stroke-width="2" opacity=".3"/>
+          <circle cx="130" cy="54" r="55" fill="none" stroke="#0e9f6e" stroke-width="2" opacity=".14"/>
+          <path d="M136 32l-16 26h11l-6 22 20-28h-12z" fill="#e0a20a" stroke="#b0790a" stroke-width="1.4" stroke-linejoin="round"/>
+          <text x="196" y="60" font-size="15" font-weight="800" fill="#0b7a55" text-anchor="end">218ms</text>
+        </svg>
+      </div>
+      <h2>神经测试<span>反应力</span></h2>
+      <p>红灯别点、变绿狂点,5 轮取平均。含抢跑判定、随机假信号干扰模式与逐轮柱状图复盘。</p>
+      <div class="row">
+        <div class="tags"><span class="tag">手速</span><span class="tag">5 轮</span><span class="tag">干扰</span></div>
+        <span class="best" data-best="reaction"></span>
+      </div>
+      <span class="play" aria-hidden="true">▶</span>
+    </a>
+
+    <a class="card" href="star-drift-game.html" style="--glow:rgba(28,124,246,.22)">
+      <div class="thumb">
+        <svg viewBox="0 0 260 108" role="img" aria-label="星尘跃迁缩略图">
+          <rect width="260" height="108" fill="#0d1330"/>
+          <g fill="#fff">
+            <circle cx="28" cy="22" r="1.4" opacity=".8"/><circle cx="66" cy="70" r="1.1" opacity=".6"/>
+            <circle cx="108" cy="30" r="1.5" opacity=".9"/><circle cx="150" cy="82" r="1" opacity=".5"/>
+            <circle cx="198" cy="26" r="1.3" opacity=".7"/><circle cx="232" cy="66" r="1.5" opacity=".8"/>
+            <circle cx="88" cy="94" r="1" opacity=".5"/><circle cx="216" cy="96" r="1.2" opacity=".6"/>
+          </g>
+          <path d="M130 30l20 44-20-11-20 11z" fill="#19c9ff"/>
+          <path d="M130 30l20 44-20-11z" fill="#0e8fc4"/>
+          <circle cx="130" cy="52" r="5" fill="#fff" opacity=".85"/>
+          <path d="M122 78c2 8 5 12 8 16 3-4 6-8 8-16z" fill="#ffd23f" opacity=".85"/>
+        </svg>
+      </div>
+      <h2>星尘跃迁<span>STAR DRIFT</span></h2>
+      <p>仓库里原有的深空街机射击,搭配 landing.html 落地页与 promo.html 介绍页,一并收录进来。</p>
+      <div class="row">
+        <div class="tags"><span class="tag">射击</span><span class="tag">已有</span></div>
+        <span class="best" data-best="star"></span>
+      </div>
+      <span class="play" aria-hidden="true">▶</span>
+    </a>
+  </section>
+
+  <footer>
+    <nav>
+      <a href="promo.html">贪吃蛇介绍页</a>
+      <a href="landing.html">星尘跃迁落地页</a>
+      <a href="notes.md">notes.md</a>
+      <a href="large_sample.txt">large_sample.txt</a>
+    </nav>
+    <span>记录都存在本机 · <button id="clearBtn" type="button">清除全部本地记录</button></span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const GAMES = [
+    { key: 'snake', label: '最高分', keys: ['neonSnakeBest_wall', 'neonSnakeBest_wrap'], better: 'high' },
+    { key: 't2048', label: '最高分', keys: ['tile2048Best'], better: 'high' },
+    { key: 'memory', label: '最高分', keys: ['memoryBest_4x4', 'memoryBest_4x6'], better: 'high' },
+    { key: 'reaction', label: '最快反应', keys: ['reactionBestSingle'], better: 'low', extra: ['reactionBestAvg'] },
+    { key: 'star', label: '最高分', keys: ['star_drift_best_score_v1'], better: 'high' },   // 与 star-drift-game.html:533 的 BEST_KEY 对齐
+  ];
+  const read = (k) => { try { const v = parseInt(localStorage.getItem(k), 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; } };
+  const allKeys = GAMES.reduce((a, g) => a.concat(g.keys, g.extra || []), []);   // 清除时连不上榜的 key 也要一起清掉
+
+  let played = 0, total = 0, fastest = 0;
+  GAMES.forEach((g) => {
+    const vals = g.keys.map(read).filter((v) => v > 0);
+    const el = document.querySelector('.best[data-best="' + g.key + '"]');
+    if (!vals.length) { if (el) { el.textContent = '尚无记录'; el.classList.add('none'); } return; }
+    const best = g.better === 'low' ? Math.min.apply(null, vals) : Math.max.apply(null, vals);
+    if (el) el.textContent = g.label + ' ' + best + (g.better === 'low' ? 'ms' : '');
+    played++;
+    if (g.better === 'high') total += best;
+    if (g.better === 'low') fastest = fastest ? Math.min(fastest, best) : best;
+  });
+  const put = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  put('sbRecords', played);
+  put('sbTotal', total);
+  put('sbFast', fastest ? fastest + 'ms' : '—');
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    if (!window.confirm('确定清除全部本地最高分?此操作不可撤销。')) return;
+    try { allKeys.forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    location.reload();
+  });
+})();
+</script>
+</body>
+</html>

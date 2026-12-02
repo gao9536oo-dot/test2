@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>神经测试 · 反应力</title>
+<meta name="description" content="反应速度测试:变绿就点,五轮取平均,含抢跑判定与干扰模式。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+<style>
+  :root {
+    --bg: #eef2f8; --panel: #ffffff; --panel-2: #f2f6fc; --line: #dde5f0;
+    --text: #16203a; --muted: #64748b;
+    --good: #0e9f6e; --good-deep: #0b7a55; --accent: #1c7cf6;
+    --gold: #b0790a; --gold-hi: #e0a20a; --bad: #e04472; --violet: #7c5cff;
+    --amber: #e08a0a;
+    --shadow: 0 12px 30px rgba(20,35,70,.09), 0 2px 6px rgba(20,35,70,.05);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(880px 460px at 14% -10%, rgba(14,159,110,.13), transparent 62%),
+      radial-gradient(760px 460px at 100% 4%, rgba(224,68,114,.10), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    user-select: none; -webkit-user-select: none; overflow-x: hidden;
+  }
+  .gridfx {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(rgba(22,32,58,.045) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(22,32,58,.045) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(circle at 50% 24%, #000 16%, transparent 70%);
+    mask-image: radial-gradient(circle at 50% 24%, #000 16%, transparent 70%);
+  }
+  .app { width: min(100%, 480px); display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 1px; }
+  h1 span {
+    background: linear-gradient(90deg, var(--good), var(--amber), var(--bad), var(--good));
+    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: hue-slide 8s linear infinite;
+  }
+  @keyframes hue-slide { to { background-position: 300% 0; } }
+  .back {
+    color: var(--muted); font-size: 13px; text-decoration: none; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
+    box-shadow: 0 1px 2px rgba(20,35,70,.05);
+    transition: color .18s, border-color .18s, box-shadow .18s, transform .12s;
+  }
+  .back:hover { color: var(--good-deep); border-color: rgba(14,159,110,.45); box-shadow: 0 4px 14px rgba(14,159,110,.14); }
+  .back:active { transform: scale(.96); }
+
+  .hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 7px 8px 9px; text-align: center; box-shadow: var(--shadow); }
+  .stat small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; letter-spacing: .5px; }
+  .stat b { display: inline-block; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .stat.round b { color: var(--accent); }
+  .stat.cur b { color: var(--text); }
+  .stat.avg b { color: var(--good-deep); }
+  .stat.foul b { color: var(--bad); }
+  .stat b.bump { animation: bump .24s ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 32% { transform: scale(1.24); } 100% { transform: scale(1); } }
+
+  /* ---------- 靶面 ---------- */
+  .pad-wrap { position: relative; display: flex; align-items: center; justify-content: center; padding: 6px 0 2px; }
+  .pad {
+    position: relative; width: min(100%, 320px); aspect-ratio: 1 / 1;
+    border: 2px solid var(--line); border-radius: 50%;
+    background: radial-gradient(circle at 38% 30%, #ffffff, var(--panel-2));
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.9);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; color: var(--muted); font: inherit; text-align: center; padding: 18px;
+    transition: background .18s, border-color .18s, transform .1s, box-shadow .18s, color .18s;
+    touch-action: manipulation;
+  }
+  .pad:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+  .pad b { font-size: 44px; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1; letter-spacing: -1px; }
+  .pad span { font-size: 14px; }
+  .pad:active { transform: scale(.975); }
+  .pad.wait {
+    border-color: rgba(224,68,114,.55); color: #fff;
+    background: radial-gradient(circle at 38% 28%, #ff8ca8, var(--bad) 70%);
+  }
+  .pad.wait b { color: #fff; }
+  .pad.go {
+    border-color: rgba(14,159,110,.7); color: #fff;
+    background: radial-gradient(circle at 38% 28%, #43e0a8, var(--good) 70%);
+    box-shadow: 0 16px 40px rgba(14,159,110,.34), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .pad.go b { color: #fff; }
+  .pad.decoy {
+    border-color: rgba(224,138,10,.7); color: #fff;
+    background: radial-gradient(circle at 38% 28%, #ffc46b, var(--amber) 70%);
+  }
+  .pad.decoy b { color: #fff; }
+  .pad.early { animation: nope .42s ease-in-out; border-color: rgba(224,68,114,.6); }
+  @keyframes nope {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-9px) rotate(-2deg); }
+    45% { transform: translateX(8px) rotate(2deg); }
+    70% { transform: translateX(-5px); }
+  }
+  .ring {
+    position: absolute; left: 50%; top: 50%; width: 60%; aspect-ratio: 1; border-radius: 50%;
+    transform: translate(-50%, -50%); pointer-events: none; border: 3px solid rgba(14,159,110,.6); opacity: 0;
+  }
+  .ring.go { animation: ripple .7s ease-out; }
+  @keyframes ripple { 0% { opacity: .9; transform: translate(-50%, -50%) scale(.55); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); } }
+
+  .dots { display: flex; gap: 6px; height: 10px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .dots i.on { background: var(--accent); animation: dot .7s ease-in-out infinite; }
+  @keyframes dot { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
+
+  /* ---------- 结果 ---------- */
+  .chart { display: flex; align-items: flex-end; gap: 8px; height: 96px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+  .chart[hidden] { display: none; }
+  .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }
+  .bar i {
+    width: 100%; max-width: 34px; border-radius: 8px 8px 3px 3px;
+    background: linear-gradient(180deg, #43e0a8, var(--good));
+    height: 0%; transition: height .5s cubic-bezier(.2,.9,.3,1.1);
+    box-shadow: 0 4px 10px rgba(14,159,110,.22);
+  }
+  .bar.mid i { background: linear-gradient(180deg, #ffd66b, var(--gold-hi)); box-shadow: 0 4px 10px rgba(224,162,10,.22); }
+  .bar.slow i { background: linear-gradient(180deg, #ff8ca8, var(--bad)); box-shadow: 0 4px 10px rgba(224,68,114,.22); }
+  .bar small { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+
+  .toolbar { display: flex; gap: 10px; }
+  .toolbar button { flex: 1; font-size: 14px; white-space: nowrap; padding-inline: 6px; }
+  .toolbar button[aria-pressed="true"] { border-color: rgba(28,124,246,.5); color: var(--accent); background: #eff5ff; }
+  button {
+    font: inherit; color: var(--text); cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 12px; padding: 9px 14px; box-shadow: 0 1px 2px rgba(20,35,70,.05);
+    transition: transform .08s, background .18s, border-color .18s, box-shadow .18s, color .18s;
+  }
+  button:hover { border-color: rgba(28,124,246,.4); box-shadow: 0 4px 14px rgba(28,124,246,.12); }
+  button:active { transform: scale(.96); }
+  button:focus-visible, .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tips { margin: 0; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.7; }
+  kbd {
+    display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px;
+    font-family: inherit; font-size: 12px; color: var(--text);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    h1 span, .pad.early, .ring.go, .dots i.on { animation: none !important; }
+    .bar i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="gridfx" aria-hidden="true"></div>
+<main class="app">
+  <header>
+    <h1>神经<span>测试</span> · 反应力</h1>
+    <a class="back" href="index.html">← 游戏大厅</a>
+  </header>
+
+  <section class="hud" aria-label="测试数据">
+    <div class="stat round"><small>轮次</small><b id="round">0/5</b></div>
+    <div class="stat cur"><small>本轮</small><b id="cur">—</b></div>
+    <div class="stat avg"><small>平均</small><b id="avg">—</b></div>
+    <div class="stat foul"><small>抢跑</small><b id="foul">0</b></div>
+  </section>
+
+  <section class="pad-wrap">
+    <button class="pad" id="pad" type="button" aria-live="assertive">
+      <b id="padBig">READY</b>
+      <span id="padTip">按 <kbd>空格</kbd> 或点击开始</span>
+      <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    </button>
+    <div class="ring" id="ring" aria-hidden="true"></div>
+  </section>
+
+  <div class="chart" id="chart" hidden><span class="empty">完成后显示每轮成绩</span></div>
+
+  <div class="toolbar">
+    <button id="resetBtn" type="button">🔄 重新开始</button>
+    <button id="decoyBtn" type="button" aria-pressed="false">🎭 干扰:关</button>
+    <button id="soundBtn" type="button" aria-pressed="true">🔊 音效:开</button>
+  </div>
+
+  <p class="tips">
+    红灯亮起<strong style="color:var(--bad)">不要点</strong>,变绿立刻点 · 共 5 轮取平均<br>
+    <span style="color:var(--muted)">最高纪录 <b id="bestAvg" style="color:var(--gold);font-variant-numeric:tabular-nums">—</b>
+    · 单次最快 <b id="bestOne" style="color:var(--gold);font-variant-numeric:tabular-nums">—</b></span>
+  </p>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const ROUNDS = 5;
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const $ = (id) => document.getElementById(id);
+  const pad = $('pad'), padBig = $('padBig'), padTip = $('padTip'), dots = $('dots'), ring = $('ring');
+  const roundEl = $('round'), curEl = $('cur'), avgEl = $('avg'), foulEl = $('foul');
+  const chart = $('chart');
+  const resetBtn = $('resetBtn'), decoyBtn = $('decoyBtn'), soundBtn = $('soundBtn');
+  const bestAvgEl = $('bestAvg'), bestOneEl = $('bestOne');
+  const dotEls = Array.prototype.slice.call(dots.children);
+
+  const KEYS = { avg: 'reactionBestAvg', one: 'reactionBestSingle' };
+  const read = (k) => { try { return parseInt(localStorage.getItem(k), 10) || 0; } catch (e) { return 0; } };
+  const write = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) {} };
+
+  let state = 'idle';              // idle | pre | wait | go | decoy | early | hit | done
+  let results = [], round = 0, fouls = 0, sound = true, decoy = false;
+  let goAt = 0, waitTimer = null, holdTimer = null, liveMs = 0;
+  let bestAvg = 0, bestOne = 0, roundBestAvg = 0, roundBestOne = 0;
+
+  let actx = null;
+  function beep(freq, dur = 0.07, type = 'triangle', vol = 0.05, delay = 0) {
+    if (!sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t0 = actx.currentTime + delay;
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+    } catch (e) {}
+  }
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const fmt = (ms) => (ms == null ? '—' : Math.round(ms) + 'ms');
+
+  function setState(s) {
+    state = s;
+    pad.className = 'pad' + (s === 'wait' ? ' wait' : s === 'go' ? ' go' : s === 'decoy' ? ' decoy' : '');
+    dotEls.forEach((d) => d.classList.remove('on'));
+    if (s === 'pre') dotEls.forEach((d, i) => setTimeout(() => d.classList.add('on'), i * 180));
+  }
+
+  function say(big, tip) { padBig.textContent = big; padTip.innerHTML = tip; }
+
+  function syncHud() {
+    roundEl.textContent = Math.min(round, ROUNDS) + '/' + ROUNDS;
+    curEl.textContent = fmt(results.length ? results[results.length - 1] : null);
+    const done = results.filter((r) => r > 0);
+    avgEl.textContent = done.length ? fmt(done.reduce((a, b) => a + b, 0) / done.length) : '—';
+    foulEl.textContent = fouls;
+    bestAvgEl.textContent = bestAvg ? fmt(bestAvg) : '—';
+    bestOneEl.textContent = bestOne ? fmt(bestOne) : '—';
+    [curEl, avgEl, foulEl].forEach((el) => { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); });
+  }
+
+  function arm() {
+    setState('pre');
+    say('SET', '准备…');
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => {
+      const delay = rnd(1100, 3800);
+      setState('wait');
+      say('···', '别点,等它变绿');
+      if (decoy && Math.random() < 0.3) {
+        waitTimer = setTimeout(() => {
+          setState('decoy');
+          say('🎭', '这是假信号,继续等');
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(arm, 900);
+        }, delay);
+        return;
+      }
+      waitTimer = setTimeout(() => {
+        setState('go');
+        goAt = performance.now();
+        liveMs = 0;
+        say('GO', '点!');
+        if (!reduceMotion()) { ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go'); }
+        beep(880, 0.09, 'square', 0.06);
+      }, delay);
+    }, reduceMotion() ? 300 : 620);
+  }
+
+  function nextRound() {
+    if (round >= ROUNDS) return finish();
+    arm();
+  }
+
+  function clickPad() {
+    if (state === 'idle' || state === 'done') { reset(true); return; }
+    if (state === 'pre' || state === 'wait' || state === 'decoy') {
+      fouls++;                          // 本轮作废重测;round 只在命中时递增,这里不能减
+      setState('early');
+      say('太早了', state === 'decoy' ? '假信号也算抢跑,这轮重来' : '绿灯还没亮,这轮重来');
+      clearTimeout(waitTimer); clearTimeout(holdTimer);
+      beep(180, 0.2, 'sawtooth', 0.06);
+      syncHud();
+      setTimeout(() => { if (state === 'early') nextRound(); }, 900);
+      return;
+    }
+    if (state !== 'go') return;
+    const ms = performance.now() - goAt;
+    results.push(ms);
+    round++;
+    setState('hit');
+    say(fmt(ms), verdict(ms));
+    beep(ms < 220 ? 1040 : ms < 350 ? 760 : 420, 0.12, 'triangle', 0.06);
+    syncHud();
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(nextRound, 900);
+  }
+
+  function verdict(ms) {
+    if (ms < 180) return '⚡ 闪电级 · 这几乎是人类极限';
+    if (ms < 250) return '🔥 优秀 · 比多数人快';
+    if (ms < 350) return '👍 良好 · 正常水平';
+    if (ms < 500) return '🙂 偏慢 · 可能走神了';
+    return '☕ 需要咖啡';
+  }
+
+  function reset(start) {
+    clearTimeout(waitTimer); clearTimeout(holdTimer);
+    results = []; round = 0; fouls = 0;
+    roundBestAvg = bestAvg; roundBestOne = bestOne;
+    chart.hidden = true;
+    chart.innerHTML = '';
+    syncHud();
+    setState('idle');
+    say('READY', start ? '第 1 轮…' : '按 <kbd>空格</kbd> 或点击开始');
+    if (start) setTimeout(arm, 260);
+  }
+
+  function finish() {
+    const vals = results.slice(0, ROUNDS);
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const fast = Math.min.apply(null, vals);
+    const slow = Math.max.apply(null, vals);
+    let record = false;
+    if (avg < roundBestAvg || !roundBestAvg) { bestAvg = Math.round(avg); write(KEYS.avg, bestAvg); record = true; }
+    if (fast < roundBestOne || !roundBestOne) { bestOne = Math.round(fast); write(KEYS.one, bestOne); }
+    setState('done');
+    say(Math.round(avg) + 'ms', '5 轮平均 · ' + verdict(avg) + (record ? ' · 🏆 新纪录' : '') + (fouls ? ' · 抢跑 ' + fouls + ' 次' : ''));
+    beep(660, 0.12, 'triangle', 0.07);
+    beep(880, 0.12, 'triangle', 0.07, 0.12);
+    beep(1180, 0.2, 'triangle', 0.07, 0.24);
+    drawChart(vals, avg);
+    syncHud();
+  }
+
+  function drawChart(vals, avg) {
+    chart.hidden = false;
+    chart.innerHTML = '';
+    const max = Math.max.apply(null, vals.concat(avg)) * 1.15;
+    vals.forEach((v, i) => {
+      const b = document.createElement('div');
+      b.className = 'bar' + (v < 250 ? '' : v < 400 ? ' mid' : ' slow');
+      const fill = document.createElement('i');
+      const lab = document.createElement('small');
+      lab.textContent = Math.round(v);
+      b.appendChild(fill); b.appendChild(lab);
+      chart.appendChild(b);
+      const h = Math.max(6, Math.min(100, (v / max) * 100));
+      setTimeout(() => { fill.style.height = h + '%'; }, reduceMotion() ? 0 : 60 + i * 90);
+    });
+  }
+
+  // ---------- 输入 ----------
+  pad.addEventListener('click', clickPad);
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); clickPad(); }
+  });
+  resetBtn.addEventListener('click', () => { resetBtn.blur(); reset(true); });
+  decoyBtn.addEventListener('click', () => {
+    decoy = !decoy;
+    decoyBtn.textContent = '🎭 干扰:' + (decoy ? '开' : '关');
+    decoyBtn.setAttribute('aria-pressed', String(decoy));
+    decoyBtn.blur();
+  });
+  soundBtn.addEventListener('click', () => {
+    sound = !sound;
+    soundBtn.textContent = '🔊 音效:' + (sound ? '开' : '关');
+    soundBtn.setAttribute('aria-pressed', String(sound));
+    if (sound) beep(660, 0.06);
+    soundBtn.blur();
+  });
+
+  // 变绿时让读数实时跳动
+  function loop() {
+    requestAnimationFrame(loop);
+    if (state === 'go') { liveMs = performance.now() - goAt; padBig.textContent = Math.round(liveMs) + 'ms'; }
+  }
+
+  bestAvg = read(KEYS.avg); bestOne = read(KEYS.one);
+  reset(false);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
